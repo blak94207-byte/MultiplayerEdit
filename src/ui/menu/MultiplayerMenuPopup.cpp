@@ -65,9 +65,7 @@ namespace mpedit {
             } else {
                 SessionManager::get().joinSession(m_room.roomCode, Mod::get()->getSettingValue<std::string>("player-name"), pwd);
             }
-            auto parent = m_parent;
             this->onClose(nullptr);
-            if (parent) parent->onConnecting();
         }
 
     public:
