@@ -82,14 +82,8 @@ namespace mpedit {
         }
     };
 
-    class PatreonPopup;
-    static void showPatreonNoticeInternal();
-
     static bool s_updatePopupOpen = false;
-    static bool s_patreonPopupOpen = false;
-    static bool s_pendingPatreon = false;
     static std::pair<std::string, std::string> s_pendingUpdate = {"", ""};
-    static bool s_patreonShown = false;
     static bool s_updateAvailable = false;
     static std::string s_updateTagName = "";
     static std::string s_updateDownloadUrl = "";
@@ -183,11 +177,6 @@ namespace mpedit {
 
             if (s_updateAvailable && MultiplayerMenuPopup::s_instance) {
                 MultiplayerMenuPopup::s_instance->showHeaderUpdateButton();
-            }
-
-            if (s_pendingPatreon) {
-                s_pendingPatreon = false;
-                showPatreonNoticeInternal();
             }
         }
 
@@ -289,166 +278,12 @@ namespace mpedit {
         }
     };
 
-    class PatreonPopup : public BasePopup {
-    protected:
-        bool m_canClose = false;
-        float m_timer = 0.f;
-        int m_lastSeconds = 3;
-        ButtonSprite* m_laterSpr = nullptr;
-        CCMenuItemSpriteExtra* m_laterBtn = nullptr;
-        TextArea* m_textArea = nullptr;
-
-        bool init() override {
-            if (!BasePopup::init(360.f, 215.f)) return false;
-
-            this->setTitle("Support the Mod");
-
-            if (m_closeBtn) {
-                m_closeBtn->setVisible(false);
-            }
-
-            std::string msg = 
-                "Multiplayer Edit relies on <cy>community funding</c>\n"
-                "for active development.\n\n"
-                "Without enough support on <cr>Patreon</c>, development\n"
-                "and servers will unfortunately have to stop.\n\n"
-                "Please consider <cg>supporting the project</c> to keep it alive!";
-
-            m_textArea = TextArea::create(
-                msg,
-                "chatFont.fnt",
-                1.0f,
-                360.f,
-                ccp(0.5f, 0.5f),
-                21.f,
-                false,
-                0
-            );
-            m_textArea->setScale(0.85f);
-            m_mainLayer->addChildAtPosition(m_textArea, Anchor::Center, ccp(0.f, 8.f));
-
-            auto btnMenu = CCMenu::create();
-            btnMenu->setContentSize({260.f, 35.f});
-            btnMenu->setPosition(this->fromBottom(25.f));
-            btnMenu->setAnchorPoint({0.5f, 0.5f});
-            btnMenu->setLayout(RowLayout::create()->setAxisAlignment(AxisAlignment::Center)->setGap(15.f));
-            m_mainLayer->addChild(btnMenu);
-
-            m_laterSpr = ButtonSprite::create("Wait (3)", "goldFont.fnt", "GJ_button_06.png", 0.8f);
-            m_laterBtn = CCMenuItemSpriteExtra::create(m_laterSpr, this, menu_selector(PatreonPopup::onClose));
-            m_laterBtn->setEnabled(false);
-            btnMenu->addChild(m_laterBtn);
-
-            auto patreonSpr = ButtonSprite::create("Patreon", "goldFont.fnt", "GJ_button_01.png", 0.8f);
-            auto patreonBtn = CCMenuItemSpriteExtra::create(patreonSpr, this, menu_selector(PatreonPopup::onPatreon));
-            btnMenu->addChild(patreonBtn);
-
-            btnMenu->updateLayout();
-
-            this->scheduleUpdate();
-
-            return true;
-        }
-
-        void update(float dt) override {
-            m_timer += dt;
-            int remaining = 3 - static_cast<int>(m_timer);
-            if (remaining <= 0) {
-                m_canClose = true;
-                if (m_laterBtn) m_laterBtn->setEnabled(true);
-                if (m_laterSpr) m_laterSpr->setString("Later");
-                if (m_closeBtn) m_closeBtn->setVisible(true);
-                this->unscheduleUpdate();
-            } else if (remaining != m_lastSeconds) {
-                m_lastSeconds = remaining;
-                if (m_laterSpr) {
-                    m_laterSpr->setString(fmt::format("Wait ({})", remaining).c_str());
-                }
-            }
-        }
-
-        void onClose(CCObject* sender) override {
-            if (!m_canClose) return;
-            s_patreonPopupOpen = false;
-            BasePopup::onClose(sender);
-
-            if (MultiplayerMenuPopup::s_instance && !SessionManager::get().isInSession()) {
-                MultiplayerMenuPopup::s_instance->fetchRooms();
-            }
-
-            if (!s_pendingUpdate.first.empty()) {
-                auto tag = s_pendingUpdate.first;
-                auto url = s_pendingUpdate.second;
-                s_pendingUpdate = {"", ""};
-                geode::queueInMainThread([tag, url]() {
-                    if (auto* popup = UpdatePopup::create(tag, url)) {
-                        s_updatePopupOpen = true;
-                        popup->show();
-                    }
-                });
-            }
-        }
-
-        void keyBackClicked() override {
-            if (!m_canClose) return;
-            BasePopup::keyBackClicked();
-        }
-
-        void keyDown(cocos2d::enumKeyCodes key, double p1) override {
-            if (key == cocos2d::KEY_Escape && !m_canClose) return;
-            BasePopup::keyDown(key, p1);
-        }
-
-        void onPatreon(CCObject*) {
-            geode::utils::web::openLinkInBrowser("https://www.patreon.com/cw/d050/membership");
-            m_canClose = true;
-            this->onClose(nullptr);
-        }
-
-    public:
-        static PatreonPopup* create() {
-            auto ret = new PatreonPopup();
-            if (ret->init()) {
-                ret->autorelease();
-                return ret;
-            }
-            delete ret;
-            return nullptr;
-        }
-    };
-
-    static void showPatreonNoticeInternal() {
-        if (s_patreonShown) return;
-
-        if (s_updatePopupOpen) {
-            s_pendingPatreon = true;
-            return;
-        }
-
-        s_patreonShown = true;
-        s_patreonPopupOpen = true;
-        geode::queueInMainThread([]() {
-            if (auto* popup = PatreonPopup::create()) {
-                popup->show();
-            }
-        });
-    }
-
     static geode::async::TaskHolder<geode::utils::web::WebResponse> s_globalUpdateTask;
     static bool s_hasCheckedForUpdates = false;
 
     void MultiplayerMenuPopup::checkUpdatesAndPatreon() {
         if (!s_hasCheckedForUpdates && geode::Mod::get()->getSettingValue<bool>("check-updates")) {
             s_hasCheckedForUpdates = true;
-
-            std::thread([]() {
-                std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-                geode::queueInMainThread([]() {
-                    if (!s_updatePopupOpen && !s_patreonShown) {
-                        showPatreonNoticeInternal();
-                    }
-                });
-            }).detach();
 
             auto req = geode::utils::web::WebRequest();
             req.header("User-Agent", "MultiplayerEdit-GeodeMod");
@@ -525,8 +360,7 @@ namespace mpedit {
                         s_updateAvailable = true;
                         s_updateTagName = tagName;
                         s_updateDownloadUrl = downloadUrl;
-                        s_pendingPatreon = true;
-                        if (s_patreonPopupOpen) {
+                        if (s_updatePopupOpen) {
                             s_pendingUpdate = { tagName, downloadUrl };
                         } else {
                             geode::queueInMainThread([tagName, downloadUrl]() {
@@ -536,13 +370,9 @@ namespace mpedit {
                                 }
                             });
                         }
-                    } else {
-                        showPatreonNoticeInternal();
                     }
                 }
             );
-        } else {
-            showPatreonNoticeInternal();
         }
     }
 
@@ -1970,14 +1800,6 @@ namespace mpedit {
         discordSpr->setScale(1.0f);
         auto discordBtn = CCMenuItemSpriteExtra::create(discordSpr, this, menu_selector(MultiplayerMenuPopup::onDiscord));
         topMenu->addChild(discordBtn);
-
-        auto patreonIcon = CCSprite::createWithSpriteFrameName("GJ_starsIcon_001.png");
-        auto patreonSpr = CircleButtonSprite::create(
-            patreonIcon, CircleBaseColor::Pink, CircleBaseSize::Small
-        );
-        patreonSpr->setScale(0.85f);
-        auto patreonBtn = CCMenuItemSpriteExtra::create(patreonSpr, this, menu_selector(MultiplayerMenuPopup::onPatreon));
-        topMenu->addChild(patreonBtn);
         topMenu->updateLayout();
 
         m_browserUiNode = CCNode::create();
@@ -2250,8 +2072,6 @@ namespace mpedit {
         cancelMenu->setPosition(this->fromBottom(25.f));
         cancelMenu->addChild(cancelBtn);
         m_sessionUiNode->addChild(cancelMenu);
-
-        
     }
 
     void MultiplayerMenuPopup::updateStatus(std::string const& status) {
@@ -2468,22 +2288,11 @@ namespace mpedit {
         );
     }
 
-    void MultiplayerMenuPopup::showPatreonNoticeIfNeeded() {
-        showPatreonNoticeInternal();
-    }
+    void MultiplayerMenuPopup::showPatreonNoticeIfNeeded() {}
 
-    void MultiplayerMenuPopup::onUpdateCheckTimeout(float) {
-        if (!s_updatePopupOpen && !s_patreonShown) {
-            showPatreonNoticeIfNeeded();
-        }
-    }
+    void MultiplayerMenuPopup::onUpdateCheckTimeout(float) {}
 
-    void MultiplayerMenuPopup::onPatreon(CCObject*) {
-        if (auto* popup = PatreonPopup::create()) {
-            s_patreonPopupOpen = true;
-            popup->show();
-        }
-    }
+    void MultiplayerMenuPopup::onPatreon(CCObject*) {}
 
     void MultiplayerMenuPopup::showHeaderUpdateButton() {
         if (!s_updateAvailable) return;
@@ -2600,8 +2409,6 @@ namespace mpedit {
         cancelMenu->setPosition(this->fromBottom(25.f));
         cancelMenu->addChild(cancelBtn);
         m_sessionUiNode->addChild(cancelMenu);
-
-        
     }
 
     static const std::vector<std::string> s_funnyLines = {
@@ -2614,8 +2421,7 @@ namespace mpedit {
         "Adding 100,000 glow objects...",
         "Adding lag spikes...",
         "Contacting RobTop Games...",
-        "Adding fixed hitboxes...",
-        "Support the mod on Patreon!"
+        "Adding fixed hitboxes..."
     };
 
     void MultiplayerMenuPopup::createFlavorLabel(cocos2d::CCPoint const& pos) {
