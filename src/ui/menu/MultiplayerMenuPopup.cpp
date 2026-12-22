@@ -58,11 +58,8 @@ namespace mpedit {
             return true;
         }
 
-        void onJoin(cocos2d::CCObject* sender) {
-            if (auto* btn = typeinfo_cast<CCMenuItemSpriteExtra*>(sender)) {
-                btn->setEnabled(false);
-            }
-            std::string pwd = m_input->getString();
+        void onJoin(cocos2d::CCObject*) {
+            std::string pwd = m_input ? m_input->getString() : "";
             if (m_room.serverUrl.starts_with("ws://") || m_room.serverUrl.starts_with("wss://") || m_room.serverUrl.starts_with("http://") || m_room.serverUrl.starts_with("https://")) {
                 std::string wsUrl = m_room.serverUrl;
                 if (wsUrl.starts_with("http://")) wsUrl.replace(0, 7, "ws://");
@@ -70,6 +67,9 @@ namespace mpedit {
                 SessionManager::get().joinDedicatedServer(wsUrl, m_room.roomCode, pwd);
             } else {
                 SessionManager::get().joinSession(m_room.roomCode, Mod::get()->getSettingValue<std::string>("player-name"), pwd);
+            }
+            if (m_input) {
+                m_input->setString("");
             }
         }
 
