@@ -17,11 +17,6 @@ jobs:
             target: Win64
             configure-args: "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 
-          - name: macOS
-            os: macos-latest
-            target: MacOS
-            configure-args: "-DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"
-
           - name: Android32
             os: ubuntu-latest
             target: Android32
@@ -31,11 +26,6 @@ jobs:
             os: ubuntu-latest
             target: Android64
             configure-args: "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
-
-          - name: iOS
-            os: macos-latest
-            target: iOS
-            configure-args: "-DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0"
 
     name: ${{ matrix.config.name }}
     runs-on: ${{ matrix.config.os }}
@@ -68,5 +58,3 @@ jobs:
       with:
         name: MultiplayerEdit
         path: ${{ steps.build.outputs.build-output }}
-
-
