@@ -54,8 +54,7 @@
             "type": "string",
             "name": "Player Name",
             "description": "Your display name in multiplayer sessions. Leave empty to automatically use your username.",
-            "default": "",
-            "match": "^.{0,15}$"
+            "default": ""
         },
         "display-section": {
             "type": "title",
