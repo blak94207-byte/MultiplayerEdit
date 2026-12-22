@@ -27,6 +27,7 @@ using namespace geode::prelude;
 
 namespace mpedit {
     static inline std::unordered_set<std::string> s_knownDeadRooms;
+    static inline bool s_passwordPopupOpen = false;
 
 
     class JoinPasswordPopup : public BasePopup {
@@ -34,9 +35,11 @@ namespace mpedit {
         geode::TextInput* m_input = nullptr;
         P2PManager::RoomInfo m_room;
         MultiplayerMenuPopup* m_parent = nullptr;
+        CCMenuItemSpriteExtra* m_joinBtn = nullptr;
 
         bool init(P2PManager::RoomInfo const& room, MultiplayerMenuPopup* parent) {
             if (!BasePopup::init(260.f, 160.f)) return false;
+            s_passwordPopupOpen = true;
             m_room = room;
             m_parent = parent;
             this->setTitle("Enter Password");
@@ -48,14 +51,17 @@ namespace mpedit {
             m_mainLayer->addChild(m_input);
 
             auto joinBtnSprite = ButtonSprite::create("Join", "goldFont.fnt", "GJ_button_01.png", 0.6f);
-            auto joinBtn = CCMenuItemSpriteExtra::create(joinBtnSprite, this, menu_selector(JoinPasswordPopup::onJoin));
-            joinBtn->setPosition(this->fromBottom(25.f));
-            m_uiMenu->addChild(joinBtn);
+            m_joinBtn = CCMenuItemSpriteExtra::create(joinBtnSprite, this, menu_selector(JoinPasswordPopup::onJoin));
+            m_joinBtn->setPosition(this->fromBottom(25.f));
+            m_uiMenu->addChild(m_joinBtn);
 
             return true;
         }
 
-        void onJoin(cocos2d::CCObject*) {
+        void onJoin(cocos2d::CCObject* sender) {
+            if (auto* btn = typeinfo_cast<CCMenuItemSpriteExtra*>(sender)) {
+                btn->setEnabled(false);
+            }
             std::string pwd = m_input->getString();
             if (m_room.serverUrl.starts_with("ws://") || m_room.serverUrl.starts_with("wss://") || m_room.serverUrl.starts_with("http://") || m_room.serverUrl.starts_with("https://")) {
                 std::string wsUrl = m_room.serverUrl;
@@ -65,10 +71,27 @@ namespace mpedit {
             } else {
                 SessionManager::get().joinSession(m_room.roomCode, Mod::get()->getSettingValue<std::string>("player-name"), pwd);
             }
-            this->onClose(nullptr);
         }
 
+        void onClose(cocos2d::CCObject* sender) override {
+            s_passwordPopupOpen = false;
+            BasePopup::onClose(sender);
+        }
+
+        void keyBackClicked() override {}
+        void keyDown(cocos2d::enumKeyCodes, double) override {}
+
     public:
+        ~JoinPasswordPopup() override {
+            s_passwordPopupOpen = false;
+        }
+
+        void reenableJoin() {
+            if (m_joinBtn) {
+                m_joinBtn->setEnabled(true);
+            }
+        }
+
         static JoinPasswordPopup* create(P2PManager::RoomInfo const& room, MultiplayerMenuPopup* parent) {
             auto ret = new JoinPasswordPopup();
             if (ret->init(room, parent)) {
@@ -1674,17 +1697,17 @@ namespace mpedit {
             }
         });
         SessionManager::get().onPlayerJoined(this, [this](PlayerInfo const&) {
-            if (!m_isConnecting) {
+            if (!m_isConnecting && !s_passwordPopupOpen) {
                 this->setupActiveSession();
             }
         });
         SessionManager::get().onPlayerUpdated(this, [this](PlayerInfo const&) {
-            if (!m_isConnecting) {
+            if (!m_isConnecting && !s_passwordPopupOpen) {
                 this->setupActiveSession();
             }
         });
         SessionManager::get().onPlayerLeft(this, [this](PlayerInfo const&) {
-            if (!m_isConnecting) {
+            if (!m_isConnecting && !s_passwordPopupOpen) {
                 this->setupActiveSession();
             }
         });
@@ -1693,13 +1716,21 @@ namespace mpedit {
         });
         SessionManager::get().onError(this, [this](std::string const& error) {
             geode::queueInMainThread([this, error]() {
-                this->setupRoomBrowser();
+                if (!s_passwordPopupOpen) {
+                    this->setupRoomBrowser();
+                }
                 if (error.find("invalid password") != std::string::npos && !m_lastJoinCode.empty()) {
-                    P2PManager::RoomInfo fakeRoom;
-                    fakeRoom.roomCode = m_lastJoinCode;
-                    fakeRoom.serverUrl = m_lastServerUrl;
-                    fakeRoom.hasPassword = true;
-                    this->promptPassword(fakeRoom);
+                    if (!s_passwordPopupOpen) {
+                        P2PManager::RoomInfo fakeRoom;
+                        fakeRoom.roomCode = m_lastJoinCode;
+                        fakeRoom.serverUrl = m_lastServerUrl;
+                        fakeRoom.hasPassword = true;
+                        this->promptPassword(fakeRoom);
+                    } else if (auto* scene = cocos2d::CCDirector::sharedDirector()->getRunningScene()) {
+                        if (auto* pwPopup = scene->getChildByType<JoinPasswordPopup>(0)) {
+                            pwPopup->reenableJoin();
+                        }
+                    }
                 } else {
                     if (!m_lastJoinCode.empty() &&
                         (error.find("Room not found") != std::string::npos ||
